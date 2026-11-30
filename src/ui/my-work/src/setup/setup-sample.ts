@@ -215,6 +215,8 @@ export function createSampleSetupSource(newInstall: boolean, holdScanAtPercent: 
       await new Promise((resolve) => setTimeout(resolve, ANSWER_MS))
       if (!playing) play()
     },
+    // The sample scan never waits on an agent, so there is nothing to stop waiting for.
+    async continueScan() {},
     async confirmUpload(upload, agents) {
       publish({ scan: { ...data.scan, phase: 'done', done: true, percent: 100, uploadedAgents: upload ? agents ?? data.scan.agents.map((agent) => agent.id) : [] } })
       // Kept local: nothing was uploaded, so nothing lands.

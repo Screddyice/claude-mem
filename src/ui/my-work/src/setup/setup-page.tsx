@@ -137,6 +137,21 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
     }
   }
 
+  const [stoppingWait, setStoppingWait] = useState(false)
+  const [stopWaitingError, setStopWaitingError] = useState<SetupFailure | null>(null)
+  const stopWaitingPending = useRef(false)
+  // "Continue without waiting" at 98%. The scan's own `done` then moves the page on, as it does when the wait ends by itself.
+  const stopWaiting = async () => {
+    if (!source || stopWaitingPending.current) return
+    stopWaitingPending.current = true
+    setStoppingWait(true)
+    setStopWaitingError(null)
+    try { await source.continueScan() } catch (error) { setStopWaitingError(toSetupFailure(error)) } finally {
+      stopWaitingPending.current = false
+      setStoppingWait(false)
+    }
+  }
+
   // Facts from the data, not decisions: they move the machine on as they arrive.
   const scanComplete = data.scan.done && data.scan.phase === 'done'
   // The worker's word on the installation: finished, or no install screen in this run. Only this ticks Tools.
@@ -342,6 +357,7 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
       onImproveProductChange={(checked) => void changeImproveProduct(checked)} onConfirmUpload={(upload, agents) => void confirmUpload(upload, agents)}
       consentError={consentError} consentSending={consentSending} preferenceError={preferenceError}
       onRetry={() => void retryScan()} retrying={retrying} retryError={retryError}
+      onStopWaiting={() => void stopWaiting()} stoppingWait={stoppingWait} stopWaitingError={stopWaitingError}
       // Never while "Try again" is starting the scan (the button is dimmed then too): a skip would leave that new scan
       // running behind a Reveal that says it was skipped.
       onSkip={() => { if (!retryPending.current) update({ scanSkipped: true }, 'reveal') }}

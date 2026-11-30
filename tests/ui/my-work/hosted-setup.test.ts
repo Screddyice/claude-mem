@@ -18,8 +18,9 @@ const compiled = buildSync({
       export const renderInstall = (install) => renderToStaticMarkup(<InstallScreen install={install} onInstall={async () => {}} />);
       export { SAMPLE_REQUESTS } from './src/data';
       export { SAMPLE_FOCUS_AREAS } from './src/data-goals';
-      export const renderScan = (scan, preferenceError = null, retrying = false, retryError = null, consentError = null, consentSending = false) => renderToStaticMarkup(
-        <ScanScreen scan={scan} onImproveProductChange={() => {}} onConfirmUpload={() => {}} consentError={consentError} consentSending={consentSending} preferenceError={preferenceError} onRetry={() => {}} retrying={retrying} retryError={retryError} />
+      export const renderScan = (scan, preferenceError = null, retrying = false, retryError = null, consentError = null, consentSending = false, stopWaitingError = undefined) => renderToStaticMarkup(
+        <ScanScreen scan={scan} onImproveProductChange={() => {}} onConfirmUpload={() => {}} consentError={consentError} consentSending={consentSending} preferenceError={preferenceError} onRetry={() => {}} retrying={retrying} retryError={retryError}
+          onStopWaiting={stopWaitingError === undefined ? undefined : () => {}} stopWaitingError={stopWaitingError} />
       );
     `,
   },
@@ -428,6 +429,35 @@ describe('hosted setup scan control', () => {
     const refused = app.renderScan(failed, null, false, { kind: 'refused', detail: 'The setup service is unavailable.' });
     expect(refused).toContain('Couldn’t start the scan again.');
     expect(refused).toContain('<pre class="font-terminal">The setup service is unavailable.</pre>');
+  });
+
+  it('says which step the owner’s own AI is on at 98% and offers to continue without waiting (#6615)', async () => {
+    const app = fixture();
+    // Before the refresh names its first step, and from a worker that predates the step report.
+    const waiting = app.renderScan(scan({ phase: 'organizing', percent: 98 }), null, false, null, null, false, null);
+    expect(waiting).toContain('Finding your focus areas with your own AI.');
+    expect(waiting).toContain('Continue without waiting');
+    expect(waiting).toContain('it keeps going in the background');
+    const reviewing = app.renderScan(scan({ phase: 'organizing', percent: 98, organizingStep: 'review' }), null, false, null, null, false, null);
+    expect(reviewing).toContain('Step 3 of 6: reviewing each request.');
+    expect(reviewing).not.toContain('Finding your focus areas with your own AI.');
+    expect(app.renderScan(scan({ phase: 'organizing', percent: 98 }), null, false, null, null, false, { kind: 'refused', detail: 'The setup scan is not organizing.' })).toContain('Couldn’t continue yet.');
+    // Only while organizing: no other phase offers it.
+    expect(app.renderScan(scan({ phase: 'reading', percent: 40 }), null, false, null, null, false, null)).not.toContain('Continue without waiting');
+
+    const posts: string[] = [];
+    useNetwork((url, init) => {
+      if (url === '/api/setup/state') return Response.json({ status: 'pending', alreadyPro: false });
+      if (init.method) { posts.push(url); return Response.json(scan({ phase: 'done', done: true, percent: 100 })); }
+      return Response.json(scan({ phase: 'organizing', percent: 98, organizingStep: 'grouping' }));
+    });
+    let latest: any;
+    const stop = app.localSetupSource.subscribe((data: any) => { latest = data; });
+    await until(() => latest.scan.phase === 'organizing');
+    expect(latest.scan.organizingStep).toBe('grouping');
+    await app.localSetupSource.continueScan();
+    expect(posts).toEqual(['/api/setup/scan/continue']);
+    stop();
   });
 
   it('does not repeat a failed extraction until requested, then applies retry progress and results', async () => {

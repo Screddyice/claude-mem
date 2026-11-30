@@ -6,7 +6,7 @@ import { choiceLocked } from './setup-flow'
 import { revealFromSnapshot, type SnapshotWithSetup, type WorkerExtraction } from './setup-reveal'
 import { noteFor, searchUrl, toMemoryResults, type MemoryResult, type WorkerSearchResult } from './setup-search'
 import { applySseFrame } from '../live/parse-sse-frame'
-import { CLOUD_SYNC_OFFER_TERMS, HISTORY_IMPORT_RUN_STATES, INTENT_MAX_UPLOAD_BYTES, type HistoryImportRunState, type SetupBranch, type SetupCheckoutState, type SetupCloudSyncOffer, type SetupEvent, type SetupMemoryBilling, type SetupScanPhase, type SetupStatus } from '../../../../shared/setup-funnel.ts'
+import { CLOUD_SYNC_OFFER_TERMS, HISTORY_IMPORT_RUN_STATES, INTENT_MAX_UPLOAD_BYTES, type HistoryImportRunState, type SetupBranch, type SetupCheckoutState, type SetupCloudSyncOffer, type SetupEvent, type SetupMemoryBilling, type SetupOrganizingStep, type SetupScanPhase, type SetupStatus } from '../../../../shared/setup-funnel.ts'
 import { hasPendingInstallSetup, type SetupInstallSelection, type SetupInstallState } from '../../../../shared/setup-install.ts'
 
 /** Mirrors the worker's SetupScanState (src/services/prompt-import/setup-scan.ts), trimmed to what the screen shows. */
@@ -29,9 +29,11 @@ export function uploadTooLarge(agents: Pick<SetupScanAgent, 'uploadBytes'>[]): b
   return agents.reduce((sum, agent) => sum + agent.uploadBytes, 0) > INTENT_MAX_UPLOAD_BYTES
 }
 
-export type { SetupScanPhase }
+export type { SetupOrganizingStep, SetupScanPhase }
 export interface SetupScanView {
   agents: SetupScanAgent[]; percent: number; phase: SetupScanPhase; done: boolean; error: string | null; improveProduct: boolean
+  /** The refresh step the owner's own AI is on while the scan waits at 98%; null before its first step, and from older workers. */
+  organizingStep?: SetupOrganizingStep | null
   /** Set only when this page's own request to read or start the scan failed; the worker's scan state never has it. */
   errorKind?: SetupFailureKind
   /** Why hosted extraction was skipped (budget/rate limit) while setup finished locally. */
@@ -141,6 +143,8 @@ export interface SetupSource {
   configureInstall(selection: SetupInstallSelection): Promise<void>
   /** Starts another scan only after the user chooses to retry a failure. */
   retryScan(): Promise<void>
+  /** Stops waiting for the owner's own AI at 98%: the scan finishes and that work goes on in the background. */
+  continueScan(): Promise<void>
   /** Changes the hosted setup results preference without pausing the scan or upload. */
   setImproveProduct(improveProduct: boolean): Promise<void>
   /** Answers the upload question: true sends the scanned prompts to cmem.ai, false keeps them on this machine. */
@@ -258,6 +262,7 @@ const toScanView = (scan: WorkerScanState): SetupScanView => ({
   })),
   percent: scan.percent, phase: scan.phase, done: scan.done, error: scan.error, improveProduct: scan.improveProduct ?? true,
   uploadedAgents: scan.uploadedAgents ?? null, hostedNotice: scan.hostedNotice ?? null,
+  organizingStep: scan.organizingStep ?? null,
 })
 
 // Keep rapid checkbox changes in click order; scan and upload never wait on this queue.
@@ -473,6 +478,7 @@ export const localSetupSource: SetupSource = {
     preferenceWrite = write.catch(() => {})
     await write
   },
+  async continueScan() { await postJson('/api/setup/scan/continue', {}) },
   async confirmUpload(upload, agents, improveProduct) { await postJson('/api/setup/scan/consent', { upload, ...(agents ? { agents } : {}), ...(improveProduct === undefined ? {} : { improveProduct }) }) },
   async choose(choice, openCheckout) { await postJson('/api/setup/choice', { ...choice, ...(openCheckout ? { openCheckout: true } : {}) }) },
   async checkout() { await postJson('/api/setup/checkout', {}) },
