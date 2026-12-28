@@ -295,13 +295,16 @@ const QUERIES: Record<string, string> = {
 (import_header) @imp
 `,
 
+  // Joining name and body in one Swift query stalls tree-sitter query compilation.
+  // Match each field separately and join on the declaration position.
   swift: `
 (init_declaration name: "init" @name body: (_)? @signature_body) @swift_init @native_signature
 (init_declaration (parameter) @swift_parameter) @swift_parameters
 (init_declaration (type_parameters) @swift_generics) @swift_header
 (init_declaration (type_constraints) @swift_constraints) @swift_header
 (deinit_declaration "deinit" @name body: (_) @signature_body) @method @native_signature
-(function_declaration name: (simple_identifier) @name body: (_) @signature_body) @func @native_signature
+(function_declaration name: (simple_identifier) @name) @func @native_signature
+(function_declaration body: (_) @signature_body) @swift_function_body
 (protocol_function_declaration name: (simple_identifier) @name) @method @native_signature @method_requirement
 (class_declaration name: (type_identifier) @name) @cls
 (class_declaration declaration_kind: "extension" name: (_) @name) @impl_def
@@ -894,6 +897,7 @@ function buildSymbols(matches: RawMatch[], lines: string[], language: string): {
   const decoratedRanges = new Map<string, RawCapture>();
   const pythonDocstrings = new Map<string, RawCapture[]>();
   const signatureTerminators = new Map<string, RawCapture>();
+  const swiftBodies = new Map<string, RawCapture>();
   const swiftParameters = new Map<string, string[]>();
   const swiftHeaders = new Map<string, { generics?: string; constraints?: string }>();
   const haskellSignatures = new Set<CodeSymbol>();
@@ -925,6 +929,10 @@ function buildSymbols(matches: RawMatch[], lines: string[], language: string): {
       if (cap.tag === "decorated_outer") {
         const inner = match.captures.find(capture => capture.tag === "decorated_inner");
         if (inner) decoratedRanges.set(`${inner.startRow}:${inner.startCol}`, cap);
+      }
+      if (cap.tag === "swift_function_body") {
+        const body = match.captures.find(capture => capture.tag === "signature_body");
+        if (body) swiftBodies.set(`${cap.startRow}:${cap.startCol}`, body);
       }
       if (cap.tag === "swift_header") {
         const key = `${cap.startRow}:${cap.startCol}`;
@@ -1129,7 +1137,8 @@ function buildSymbols(matches: RawMatch[], lines: string[], language: string): {
         // contain braces. Only the parsed body marks the end of the header.
         // A bodyless declaration ends at its own native range.
         const start = match.captures.find(c => c.tag === "signature_start") ?? kindCapture;
-        const body = match.captures.find(c => c.tag === "signature_body");
+        const body = match.captures.find(c => c.tag === "signature_body")
+          ?? swiftBodies.get(`${start.startRow}:${start.startCol}`);
         const prefix = match.captures.find(c => c.tag === "signature_prefix");
         // TypeScript keeps an abstract method's explicit terminator beside
         // the signature node. Preserve that token without taking a neighbour.
