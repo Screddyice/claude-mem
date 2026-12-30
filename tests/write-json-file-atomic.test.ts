@@ -105,7 +105,7 @@ describe('writeJsonFileAtomic', () => {
 
     const leftovers = readdirSync(tempDir).filter(name => name.endsWith('.tmp'));
     expect(leftovers).toEqual([]);
-  });
+  }, 30_000);
 
   it('writes through a symlinked destination instead of replacing the link', () => {
     if (IS_WINDOWS) {

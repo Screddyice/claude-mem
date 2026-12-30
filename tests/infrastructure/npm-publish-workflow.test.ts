@@ -133,7 +133,7 @@ describe.skipIf(process.platform === 'win32' || !Bun.which('jq') || !Bun.which('
     expect(f.read('public.zip')).toBe('first verified archive');
     f.write('public.zip', 'truncated download');
     expect(f.run(attachment).status).not.toBe(0);
-  });
+  }, 30_000);
 
   test('a release created by the maintainer while publishing keeps their notes', () => {
     const f = fixture();

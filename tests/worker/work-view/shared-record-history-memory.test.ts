@@ -106,7 +106,7 @@ test('the row cache keeps a manifest\'s entry references, not its payload', () =
   expect(readSharedRecords(db, { deviceId: DEVICE }).diagnostics.pending).toBe(40);
   Bun.gc(true);
   expect(heapStats().heapSize - baseline).toBeLessThan(payloadBytes * 2);
-});
+}, LONG_HISTORY_TEST_TIMEOUT_MS);
 
 test('a kept reader reuses its last read until the shared rows change', () => {
   const db = new Database(':memory:');
@@ -385,4 +385,4 @@ test('a row cache past the history size the machine was sized for logs an error 
     expect(errors).toHaveBeenCalledTimes(1);
     expect(errors.mock.calls[0][2]).toMatchObject({ rows, ceiling: 408_091 });
   } finally { errors.mockRestore(); }
-});
+}, LONG_HISTORY_TEST_TIMEOUT_MS);

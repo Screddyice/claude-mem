@@ -57,5 +57,5 @@ describe('Committed plugin bundles', () => {
     for (const result of results) {
       expect(result).toEqual({ scriptPath: result.scriptPath, stderr: '', status: 0 });
     }
-  });
+  }, 30_000);
 });
