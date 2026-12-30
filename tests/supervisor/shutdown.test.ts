@@ -243,12 +243,22 @@ describe('removeOwnedPidFile (owner guard, Phase 5)', () => {
     return { record, cliPid };
   }
 
+  async function expectFixtureReaped(cliPid: number, pgid: number) {
+    // Shutdown returns once the CLI has exited. Signal 0 can still see its
+    // zombie until the adopting parent reaps it. Never wait for a live CLI.
+    const deadline = performance.now() + 1000;
+    while (performance.now() < deadline && stateAndProcessGroupOf(cliPid)?.state === 'Z') {
+      await Bun.sleep(10);
+    }
+    expect(isRunning(cliPid)).toBe(false);
+    expect(isRunning(-pgid)).toBe(false);
+  }
+
   it('sends SIGTERM to what is left in the group of a leader that has exited, and needs no SIGKILL when that ends it', async () => {
     const { record, cliPid } = await groupWhoseLeaderHasExited(path.join(FIXTURES, 'cli-turn-that-ignores-sigint.sh'));
 
     expect(await terminateThenForceKillProcessGroups([record])).toEqual([]);
-    expect(isRunning(cliPid)).toBe(false);
-    expect(isRunning(-record.pgid)).toBe(false);
+    await expectFixtureReaped(cliPid, record.pgid);
   });
 
   /**
@@ -260,8 +270,7 @@ describe('removeOwnedPidFile (owner guard, Phase 5)', () => {
     const { record, cliPid } = await groupWhoseLeaderHasExited(path.join(FIXTURES, 'cli-turn-that-ignores-its-stop.sh'));
 
     expect(await terminateThenForceKillProcessGroups([record])).toEqual([record]);
-    expect(isRunning(cliPid)).toBe(false);
-    expect(isRunning(-record.pgid)).toBe(false);
+    await expectFixtureReaped(cliPid, record.pgid);
   }, 15_000);
 
   it('signals no group that has emptied', async () => {
