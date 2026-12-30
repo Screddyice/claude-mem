@@ -579,8 +579,11 @@ describe('runCommand', () => {
     const warn = spyOn(logger, 'warn').mockImplementation(() => {});
     try {
       const result = await runCommand(printingSpawn(function* () {
-        yield 'a'.repeat(MAX_STREAM_CHARS / 2 - 1) + '\u{1F642}';
-        yield 'b'.repeat(MAX_STREAM_CHARS);
+        // Keep the large ASCII prefix narrow. Only the boundary chunk needs UTF-16.
+        yield 'a'.repeat(MAX_STREAM_CHARS / 2 - 2);
+        yield 'a\u{1F642}';
+        // Cross the cap by exactly one code unit.
+        yield 'b'.repeat(MAX_STREAM_CHARS / 2);
       }), 'chatty', ['run']);
       const head = result.stdout.slice(0, result.stdout.indexOf('\n['));
       expect(head).toBe('a'.repeat(MAX_STREAM_CHARS / 2 - 1));

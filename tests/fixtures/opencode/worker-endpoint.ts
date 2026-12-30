@@ -6,7 +6,9 @@ import { SessionManager } from '../../../src/services/worker/SessionManager.js';
 import { ingestObservation, setIngestContext } from '../../../src/services/worker/http/shared.js';
 import { SettingsDefaultsManager } from '../../../src/shared/SettingsDefaultsManager.js';
 const scenario=process.argv[2];
-const host=scenario.startsWith('ipv6')?'::1':scenario==='default'?'127.0.0.1':'0.0.0.0';
+// Test environment precedence with distinct loopback addresses. A wildcard
+// bind address is not a portable destination inside an isolated container.
+const host = scenario.startsWith('ipv6') ? '::1' : '127.0.0.1';
 if(scenario.endsWith('-env')||scenario==='env-over-file')process.env.CLAUDE_MEM_WORKER_HOST=host;
 else delete process.env.CLAUDE_MEM_WORKER_HOST;
 const store=new SessionStore(':memory:');
@@ -20,7 +22,7 @@ const server=Bun.serve({hostname:host,port:0,async fetch(request){
  const body:any=await request.json();posts++;
  return Response.json(await ingestObservation({contentSessionId:body.contentSessionId,toolName:body.tool_name,toolInput:body.tool_input,toolResponse:body.tool_response,cwd:body.cwd,platformSource:body.platform_source}));
 }});
-writeFileSync(join(process.env.CLAUDE_MEM_DATA_DIR!,'settings.json'),JSON.stringify({...SettingsDefaultsManager.getAllDefaults(),CLAUDE_MEM_WORKER_PORT:String(server.port),CLAUDE_MEM_WORKER_HOST:scenario==='env-over-file'?'127.0.0.1':host,CLAUDE_MEM_OBSERVE_BARE_PROMPTS:'false'}));
+writeFileSync(join(process.env.CLAUDE_MEM_DATA_DIR!,'settings.json'),JSON.stringify({...SettingsDefaultsManager.getAllDefaults(),CLAUDE_MEM_WORKER_PORT:String(server.port),CLAUDE_MEM_WORKER_HOST:scenario==='env-over-file'?'::1':host,CLAUDE_MEM_OBSERVE_BARE_PROMPTS:'false'}));
 try{
  const {default:definition}=await import(process.env.CLAUDE_MEM_OPENCODE_MODULE || '../../../src/integrations/opencode-plugin/index.ts');
  // V1 hosts (1.3.4+) read `server`; V2 reads `id` + `setup`. This fixture

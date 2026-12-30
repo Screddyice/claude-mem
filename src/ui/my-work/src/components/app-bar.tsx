@@ -191,7 +191,7 @@ export function AppTopBar() {
         <BrandLink />
         <nav aria-label={t('Pages')} className="hidden items-center gap-0.5 md:flex lg:gap-1">
           {MY_WORK_PLACES.map((place) => (
-            <PlaceLink key={place.id} place={place} current={place.id === active} className="h-11 rounded-lg px-2 text-place-narrow whitespace-nowrap lg:px-3 lg:text-place">
+            <PlaceLink key={place.id} place={place} current={place.id === active} className="h-11 rounded-lg px-1.5 text-place-narrow whitespace-nowrap lg:px-3 lg:text-place">
               {t(place.label)}
             </PlaceLink>
           ))}
