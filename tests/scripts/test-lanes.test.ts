@@ -65,3 +65,11 @@ describe('test-lanes command-line batching', () => {
     expect(await runTestFilesInBatches([['./a'], ['./b']], async () => 0)).toBe(0);
   });
 });
+
+it('runs the shared history heap measurements alone without dropping adjacent files', () => {
+  const heap = './tests/worker/work-view/shared-record-history-memory.test.ts';
+  const other = './tests/other.test.ts';
+  for (const files of [[heap], [other, heap], [heap, other], [other, heap, other]]) {
+    expect(splitTestFilesIntoCommandLineBatches(['bun', 'test'], files)).toEqual(files.map(file => [file]));
+  }
+});

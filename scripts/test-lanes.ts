@@ -87,6 +87,15 @@ export function splitTestFilesIntoCommandLineBatches(commandPrefix: string[], fi
     if (prefixLength + fileLength > WINDOWS_COMMAND_LINE_CHARACTER_LIMIT) {
       throw new Error(`[test-lanes] ${file} does not fit on one command line (limit ${WINDOWS_COMMAND_LINE_CHARACTER_LIMIT} characters)`);
     }
+    // The history fixture forces a full GC for every revision and measures the
+    // live heap. Prior files' retained objects distort both memory and runtime.
+    if (file === './tests/worker/work-view/shared-record-history-memory.test.ts') {
+      if (currentBatch.length) batches.push(currentBatch);
+      batches.push([file]);
+      currentBatch = [];
+      currentLength = prefixLength;
+      continue;
+    }
     if (currentLength + fileLength > WINDOWS_COMMAND_LINE_CHARACTER_LIMIT) {
       batches.push(currentBatch);
       currentBatch = [];
@@ -95,7 +104,7 @@ export function splitTestFilesIntoCommandLineBatches(commandPrefix: string[], fi
     currentBatch.push(file);
     currentLength += fileLength;
   }
-  batches.push(currentBatch);
+  if (currentBatch.length) batches.push(currentBatch);
   return batches;
 }
 
